@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>群丰内部核算系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        // --- 1. 替代 lucide-react 的内联图标组件 (保证页面美观不丢失) ---
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+
+        const AlertCircle = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></IconBase>;
+        const ShoppingCart = (props) => <IconBase {...props}><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></IconBase>;
+        const ChevronDown = (props) => <IconBase {...props}><polyline points="6 9 12 15 18 9"/></IconBase>;
+        const DollarSign = (props) => <IconBase {...props}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></IconBase>;
+        const Calculator = (props) => <IconBase {...props}><rect x="4" y="2" width="16" height="20" rx="2" ry="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></IconBase>;
+        const Package = (props) => <IconBase {...props}><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></IconBase>;
+        const Table = (props) => <IconBase {...props}><rect x="3" y="3" width="18" height="18" rx="2" ry="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /><line x1="9" y1="9" x2="9" y2="21" /><line x1="15" y1="9" x2="15" y2="21" /></IconBase>;
+        const Truck = (props) => <IconBase {...props}><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></IconBase>;
+        const MapPin = (props) => <IconBase {...props}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></IconBase>;
+
+        // --- 2. 基础数据定义开始 ---
+        const tables = [
+          { name: '无 (单买椅子)', price: 0, weight: 0, volume: 0, type: 'none' },
+          // 玻璃桌
+          { name: '折叠60圆水纹', price: 53, weight: 7, volume: 0.035, type: '玻璃桌' },
+          { name: '折叠60圆黑波', price: 55, weight: 7, volume: 0.035, type: '玻璃桌' },
+          { name: '组装60圆水纹', price: 46, weight: 6.2, volume: 0.036, type: '玻璃桌' },
+          { name: '组装60圆黑波', price: 50, weight: 6.2, volume: 0.036, type: '玻璃桌' },
+          { name: '折叠60方水纹', price: 53, weight: 7.6, volume: 0.027, type: '玻璃桌' },
+          { name: '折叠60方黑波', price: 55, weight: 7.6, volume: 0.027, type: '玻璃桌' },
+          { name: '组装60方水纹', price: 46, weight: 7.2, volume: 0.036, type: '玻璃桌' },
+          { name: '组装60方黑波', price: 50, weight: 7.2, volume: 0.036, type: '玻璃桌' },
+          { name: '折叠70圆水纹', price: 63, weight: 8.2, volume: 0.027, type: '玻璃桌' },
+          { name: '折叠70圆黑波', price: 65, weight: 8.2, volume: 0.027, type: '玻璃桌' },
+          { name: '组装70圆水纹', price: 57, weight: 7.9, volume: 0.042, type: '玻璃桌' },
+          { name: '组装70圆黑波', price: 60, weight: 7.9, volume: 0.042, type: '玻璃桌' },
+          { name: '折叠70方水纹', price: 63, weight: 9.7, volume: 0.033, type: '玻璃桌' },
+          { name: '折叠70方黑波', price: 65, weight: 9.7, volume: 0.033, type: '玻璃桌' },
+          { name: '组装70方水纹', price: 57, weight: 9.3, volume: 0.042, type: '玻璃桌' },
+          { name: '组装70方黑波', price: 60, weight: 9.3, volume: 0.042, type: '玻璃桌' },
+          { name: '折叠80圆水纹', price: 72, weight: 9.9, volume: 0.033, type: '玻璃桌' },
+          { name: '折叠80圆黑波', price: 75, weight: 9.9, volume: 0.033, type: '玻璃桌' },
+          { name: '塑料盘80圆水纹', price: 68, weight: 9.6, volume: 0.043, type: '玻璃桌' },
+          { name: '塑料盘80圆黑波', price: 73, weight: 9.6, volume: 0.043, type: '玻璃桌' },
+          { name: '折叠80方水纹', price: 72, weight: 12.4, volume: 0.049, type: '玻璃桌' },
+          { name: '折叠80方黑波', price: 75, weight: 12.4, volume: 0.049, type: '玻璃桌' },
+          { name: '塑料盘80方水纹', price: 70, weight: 9.8, volume: 0.043, type: '玻璃桌' },
+          { name: '塑料盘80方黑波', price: 75, weight: 9.8, volume: 0.043, type: '玻璃桌' },
+          { name: '铁盘80圆水纹', price: 74, weight: 9.8, volume: 0.043, type: '玻璃桌' },
+          { name: '铁盘80圆黑波', price: 77, weight: 9.8, volume: 0.043, type: '玻璃桌' },
+          { name: '铁盘80方水纹', price: 77, weight: 11.6, volume: 0.043, type: '玻璃桌' },
+          { name: '铁盘80方黑波', price: 80, weight: 11.6, volume: 0.043, type: '玻璃桌' },
+          { name: '组装105水纹', price: 113, weight: 15.7, volume: 0.067, type: '玻璃桌' },
+          { name: '80*120水纹', price: 110, weight: 17.5, volume: 0.059, type: '玻璃桌' },
+          { name: '90*150水纹', price: 140, weight: 24, volume: 0.084, type: '玻璃桌' },
+          { name: '130*75黑波折叠', price: 142, weight: 20, volume: 0.079, type: '玻璃桌' },
+          { name: '120*80黑波', price: 115, weight: 17.5, volume: 0.059, type: '玻璃桌' },
+          { name: '150*90黑波', price: 145, weight: 24, volume: 0.084, type: '玻璃桌' },
+          // 铁板塑木桌
+          { name: '碳钢60四脚圆', price: 95, weight: 6.8, volume: 0.033, type: '铁板塑木桌' },
+          { name: '碳钢70四脚圆', price: 115, weight: 8, volume: 0.043, type: '铁板塑木桌' },
+          { name: '碳钢70四脚方', price: 135, weight: 11, volume: 0.043, type: '铁板塑木桌' },
+          { name: '碳钢80四脚圆', price: 145, weight: 9, volume: 0.056, type: '铁板塑木桌' },
+          { name: '碳钢80四脚方', price: 170, weight: 12, volume: 0.056, type: '铁板塑木桌' },
+          { name: '碳钢60折叠圆', price: 78, weight: 6.8, volume: 0.033, type: '铁板塑木桌' },
+          { name: '碳钢70折叠圆', price: 90, weight: 8, volume: 0.043, type: '铁板塑木桌' },
+          { name: '碳钢80折叠圆', price: 120, weight: 9, volume: 0.056, type: '铁板塑木桌' },
+          { name: '黑塑木80桌', price: 128, weight: 14.85, volume: 0.072, type: '铁板塑木桌' },
+          { name: '黄塑木80桌', price: 140, weight: 14.85, volume: 0.072, type: '铁板塑木桌' },
+          { name: '咖塑木80桌', price: 132, weight: 14.85, volume: 0.072, type: '铁板塑木桌' },
+          { name: '黑塑木130', price: 230, weight: 23.85, volume: 0.119, type: '铁板塑木桌' },
+          { name: '黄塑木130', price: 255, weight: 23.85, volume: 0.119, type: '铁板塑木桌' },
+          { name: '黑塑木150', price: 265, weight: 28.5, volume: 0.153, type: '铁板塑木桌' },
+          { name: '黄塑木150', price: 300, weight: 28.5, volume: 0.153, type: '铁板塑木桌' },
+          { name: '黑塑木180', price: 290, weight: 31.4, volume: 0.183, type: '铁板塑木桌' },
+          { name: '黄塑木180', price: 330, weight: 31.4, volume: 0.183, type: '铁板塑木桌' },
+          { name: '94铁板桌', price: 110, weight: 15, volume: 0.063, type: '铁板塑木桌' }
+        ];
+
+        const baseChairs = [
+          { name: '无 (单买桌子)', price: 0, weight: 0, volume: 0, type: 'none' },
+          { name: '特斯林椅1个', price: 57, weight: 5.5, volume: 0.069, type: '折叠椅' },
+          { name: '特斯林椅2个', price: 110, weight: 11, volume: 0.127, type: '折叠椅' },
+          { name: '特斯林椅4个', price: 212, weight: 21, volume: 0.229, type: '折叠椅' },
+          { name: '三星塑木折叠1个', price: 45, weight: 5, volume: 0.029, type: '折叠椅' },
+          { name: '三星塑木折叠2个', price: 88, weight: 10, volume: 0.056, type: '折叠椅' },
+          { name: '三星塑木折叠4个', price: 172, weight: 20, volume: 0.115, type: '折叠椅' },
+        ];
+
+        const stackChairsBase = [
+          { name: '黑巴克椅', price: 50, weight: 5.05, vols: {2: 0.35, 4: 0.4, 6: 0.45, 8: 0.5, 10: 0.55} },
+          { name: '黄巴克椅', price: 56, weight: 5.05, vols: {2: 0.35, 4: 0.4, 6: 0.45, 8: 0.5, 10: 0.55} },
+          { name: '咖巴克椅', price: 54, weight: 5.05, vols: {2: 0.35, 4: 0.4, 6: 0.45, 8: 0.5, 10: 0.55} },
+          { name: '黑咖波尔多', price: 23, weight: 2.75, vols: {2: 0.25, 4: 0.28, 6: 0.34, 8: 0.4, 10: 0.45} },
+          { name: '香槟波尔多', price: 24.5, weight: 2.75, vols: {2: 0.25, 4: 0.28, 6: 0.34, 8: 0.4, 10: 0.45} },
+          { name: '方藤', price: 35, weight: 5, vols: {2: 0.3, 4: 0.35, 6: 0.4, 8: 0.45, 10: 0.5} }
+        ];
+
+        stackChairsBase.forEach(sc => {
+          [2, 4, 6, 8, 10].forEach(qty => {
+            baseChairs.push({
+              name: `${sc.name} - ${qty}把`,
+              price: Number((sc.price * qty).toFixed(2)),
+              weight: Number((sc.weight * qty).toFixed(2)),
+              volume: sc.vols[qty],
+              type: '堆叠椅'
+            });
+          });
+        });
+
+        const chairs = baseChairs;
+
+        const provinces = [
+          "浙江", "上海", "江苏", "安徽", "江西", "山东", "福建", "广东", "湖北", "湖南", 
+          "河北", "河南", "天津", "北京", "四川", "重庆", "广西", "陕西", "山西", "贵州", 
+          "辽宁", "吉林", "云南", "黑龙江"
+        ];
+
+        const jituData = {
+          "浙江": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.1},
+          "上海": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.6},
+          "江苏": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.1},
+          "安徽": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.1},
+          "江西": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "山东": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "福建": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "广东": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "湖北": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "湖南": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "河北": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "河南": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "天津": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 1.5},
+          "北京": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.5},
+          "四川": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "重庆": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "广西": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "陕西": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "山西": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "贵州": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "辽宁": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "吉林": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "云南": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4},
+          "黑龙江": {c05: 2.2, c1: 3.4, c2: 4.9, c3: 5.9, mian: 3, xu: 2.4}
+        };
+
+        const baishiData = {
+          "浙江": {kg: 0.5, m3: 100, min: 30},
+          "上海": {kg: 0.7, m3: 140, min: 30},
+          "江苏": {kg: 0.6, m3: 120, min: 30},
+          "安徽": {kg: 0.75, m3: 150, min: 30},
+          "江西": {kg: 0.85, m3: 170, min: 40},
+          "山东": {kg: 0.85, m3: 170, min: 40},
+          "福建": {kg: 0.85, m3: 170, min: 40},
+          "广东": {kg: 0.85, m3: 170, min: 40},
+          "湖北": {kg: 0.9, m3: 180, min: 40},
+          "湖南": {kg: 0.9, m3: 180, min: 40},
+          "河北": {kg: 0.9, m3: 180, min: 40},
+          "河南": {kg: 0.9, m3: 180, min: 40},
+          "天津": {kg: 0.9, m3: 180, min: 40},
+          "北京": {kg: 1.2, m3: 240, min: 50},
+          "四川": {kg: 1.2, m3: 240, min: 50},
+          "重庆": {kg: 1.2, m3: 240, min: 50},
+          "广西": {kg: 1.2, m3: 240, min: 50},
+          "陕西": {kg: 1.2, m3: 240, min: 50},
+          "山西": {kg: 1.2, m3: 240, min: 50},
+          "贵州": {kg: 1.5, m3: 300, min: 50},
+          "辽宁": {kg: 1.5, m3: 300, min: 50},
+          "吉林": {kg: 1.5, m3: 300, min: 50},
+          "云南": {kg: 1.7, m3: 340, min: 70},
+          "黑龙江": {kg: 1.6, m3: 320, min: 70}
+        };
+
+        // --- 3. React 主应用 ---
+        function App() {
+          const [tableIdx, setTableIdx] = useState(0);
+          const [chairIdx, setChairIdx] = useState(0);
+          const [tableQty, setTableQty] = useState(1);
+          const [chairQty, setChairQty] = useState(1);
+
+          const selectedTable = tables[tableIdx];
+          const selectedChair = chairs[chairIdx];
+
+          const result = useMemo(() => {
+            const totalWeight = (selectedTable.weight * tableQty) + (selectedChair.weight * chairQty);
+            const totalVolume = (selectedTable.volume * tableQty) + (selectedChair.volume * chairQty);
+            const purchaseCost = (selectedTable.price * tableQty) + (selectedChair.price * chairQty);
+
+            if (totalWeight === 0 && totalVolume === 0) return null;
+
+            const isJitu = totalWeight < 20 && totalVolume < 0.16;
+            const logisticsProvider = isJitu ? '极兔快递' : '百世快运';
+
+            let totalFreightSum = 0;
+            
+            const provinceDetails = provinces.map(prov => {
+              let freight = 0;
+              let calcRuleStr = '';
+
+              if (isJitu) {
+                const volumeWeight = totalVolume * 1000000 / 8000;
+                const w = Math.max(totalWeight, volumeWeight); 
+                const pData = jituData[prov];
+                
+                if (pData) {
+                    if (w <= 0.5) freight = pData.c05;
+                    else if (w <= 1) freight = pData.c1;
+                    else if (w <= 2) freight = pData.c2;
+                    else if (w <= 3) freight = pData.c3;
+                    else {
+                        const overWeight = Math.ceil(w - 3);
+                        freight = pData.c3 + overWeight * pData.xu;
+                    }
+
+                    if (prov === '上海') {
+                        freight += 0.5; 
+                        if (w > 3) freight += Math.ceil(w - 3) * 0.5; 
+                    }
+                    if (prov === '北京') {
+                        freight += 1; 
+                        if (w > 3) freight += Math.ceil(w - 3) * 1; 
+                    }
+                }
+                calcRuleStr = `计费重: ${w.toFixed(2)}kg ${w === volumeWeight && w !== totalWeight ? '(计泡)' : ''}`;
+                
+              } else {
+                const pData = baishiData[prov];
+                if (pData) {
+                    const costW = totalWeight * pData.kg;
+                    const costV = totalVolume * pData.m3;
+                    freight = Math.max(costW, costV, pData.min);
+                    if (freight === pData.min) calcRuleStr = `起步价保底`;
+                    else if (freight === costV) calcRuleStr = `按体积计费`;
+                    else calcRuleStr = `按重量计费`;
+                }
+              }
+
+              totalFreightSum += freight;
+
+              return {
+                province: prov,
+                freight: Number(freight.toFixed(2)),
+                totalCost: Number((purchaseCost + freight).toFixed(2)),
+                calcRuleStr
+              };
+            });
+
+            const avgTotalCost = Number((purchaseCost + totalFreightSum / provinces.length).toFixed(2));
+            const avgFreightCost = Number((totalFreightSum / provinces.length).toFixed(2));
+
+            return {
+              totalWeight: Number(totalWeight.toFixed(2)),
+              totalVolume: Number(totalVolume.toFixed(3)),
+              purchaseCost: Number(purchaseCost.toFixed(2)),
+              logisticsProvider,
+              avgTotalCost,
+              avgFreightCost,
+              provinceDetails
+            };
+
+          }, [tableIdx, chairIdx, tableQty, chairQty]);
+
+          const tablesGrouped = tables.reduce((acc, table, index) => {
+            if (!acc[table.type]) acc[table.type] = [];
+            acc[table.type].push({ ...table, originalIndex: index });
+            return acc;
+          }, {});
+
+          const chairsGrouped = chairs.reduce((acc, chair, index) => {
+            if (!acc[chair.type]) acc[chair.type] = [];
+            acc[chair.type].push({ ...chair, originalIndex: index });
+            return acc;
+          }, {});
+
+
+          return (
+            <div className="min-h-screen bg-gray-100 font-sans text-gray-800 pb-12">
+              <div className="bg-red-600 text-white py-3 px-6 shadow-md flex items-center justify-center space-x-2">
+                <AlertCircle size={20} />
+                <span className="font-bold tracking-widest text-lg">群丰内部计算使用 - 严禁外传</span>
+              </div>
+
+              <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                
+                <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-200">
+                  
+                  <div className="bg-gray-50 border-b border-gray-200 p-6">
+                    <h2 className="text-xl font-bold text-gray-800 flex items-center mb-6">
+                      <ShoppingCart className="mr-2 text-blue-600" />
+                      配置产品组合
+                    </h2>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">选择桌子款式与数量</label>
+                        <div className="flex space-x-2">
+                          <div className="relative flex-1">
+                            <select 
+                              className="block w-full pl-4 pr-10 py-3 text-base border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-lg border appearance-none bg-white shadow-sm"
+                              value={tableIdx}
+                              onChange={(e) => setTableIdx(Number(e.target.value))}
+                            >
+                              {Object.keys(tablesGrouped).map(type => (
+                                <optgroup label={type === 'none' ? '单独购买' : type} key={type}>
+                                  {tablesGrouped[type].map(t => (
+                                    <option key={t.originalIndex} value={t.originalIndex}>
+                                      {t.name} {t.price > 0 ? `(￥${t.price})` : ''}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+                              <ChevronDown size={16} />
+                            </div>
+                          </div>
+                          <input 
+                            type="number" 
+                            min="1" 
+                            value={tableQty} 
+                            onChange={(e) => setTableQty(Math.max(1, parseInt(e.target.value) || 1))}
+                            className="block w-24 px-4 py-3 text-base text-center border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-lg border bg-white shadow-sm"
+                            title="桌子数量"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">选择椅子款式与数量</label>
+                        <div className="flex space-x-2">
+                          <div className="relative flex-1">
+                            <select 
+                              className="block w-full pl-4 pr-10 py-3 text-base border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-lg border appearance-none bg-white shadow-sm"
+                              value={chairIdx}
+                              onChange={(e) => setChairIdx(Number(e.target.value))}
+                            >
+                              {Object.keys(chairsGrouped).map(type => (
+                                <optgroup label={type === 'none' ? '单独购买' : type} key={type}>
+                                  {chairsGrouped[type].map(c => (
+                                    <option key={c.originalIndex} value={c.originalIndex}>
+                                      {c.name} {c.price > 0 ? `(￥${c.price})` : ''}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </select>
+                            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+                              <ChevronDown size={16} />
+                            </div>
+                          </div>
+                          <input 
+                            type="number" 
+                            min="1" 
+                            value={chairQty} 
+                            onChange={(e) => setChairQty(Math.max(1, parseInt(e.target.value) || 1))}
+                            className="block w-24 px-4 py-3 text-base text-center border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-lg border bg-white shadow-sm"
+                            title="椅子数量"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {result ? (
+                    <div className="p-0">
+                      
+                      <div className="bg-gradient-to-r from-blue-600 to-blue-800 text-white p-8 text-center">
+                        <p className="text-blue-100 text-sm font-medium mb-1 uppercase tracking-wide">所有发货地区平均总费用 (成本+运费)</p>
+                        <div className="text-5xl font-black tracking-tight">
+                          <span className="text-3xl mr-1">￥</span>
+                          {result.avgTotalCost.toFixed(2)}
+                        </div>
+                        <div className="mt-4 text-blue-200 text-sm flex justify-center space-x-4 items-center">
+                          <span>产品采购: ￥{result.purchaseCost.toFixed(2)}</span>
+                          <span>+</span>
+                          <span className="font-bold text-white bg-blue-700/50 px-3 py-1 rounded-full">全国平均运费: ￥{result.avgFreightCost.toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-gray-200 border-b border-gray-200">
+                        <div className="p-6 text-center">
+                          <DollarSign className="mx-auto h-8 w-8 text-green-500 mb-2" />
+                          <p className="text-xs text-gray-500 uppercase font-semibold">产品采购成本</p>
+                          <p className="mt-1 text-2xl font-bold text-gray-900">￥{result.purchaseCost}</p>
+                        </div>
+                        <div className="p-6 text-center bg-red-50/30">
+                          <Calculator className="mx-auto h-8 w-8 text-red-500 mb-2" />
+                          <p className="text-xs text-gray-500 uppercase font-semibold">全国平均运费</p>
+                          <p className="mt-1 text-2xl font-bold text-red-600">￥{result.avgFreightCost}</p>
+                        </div>
+                        <div className="p-6 text-center">
+                          <Package className="mx-auto h-8 w-8 text-orange-500 mb-2" />
+                          <p className="text-xs text-gray-500 uppercase font-semibold">总重量 (kg)</p>
+                          <p className="mt-1 text-2xl font-bold text-gray-900">{result.totalWeight}</p>
+                        </div>
+                        <div className="p-6 text-center">
+                          <Table className="mx-auto h-8 w-8 text-purple-500 mb-2" />
+                          <p className="text-xs text-gray-500 uppercase font-semibold">总体积 (m³)</p>
+                          <p className="mt-1 text-2xl font-bold text-gray-900">{result.totalVolume}</p>
+                        </div>
+                        <div className="p-6 text-center bg-gray-50">
+                          <Truck className="mx-auto h-8 w-8 text-blue-600 mb-2" />
+                          <p className="text-xs text-gray-500 uppercase font-semibold">匹配最优物流</p>
+                          <p className="mt-1 text-xl font-bold text-blue-700">{result.logisticsProvider}</p>
+                          <p className="text-xs text-gray-400 mt-1">自动判定分级</p>
+                        </div>
+                      </div>
+
+                      <div className="p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                          <MapPin className="mr-2 h-5 w-5 text-gray-500" />
+                          全国各省份成本核算明细
+                        </h3>
+                        <div className="overflow-x-auto rounded-lg border border-gray-200">
+                          <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  发货省份
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  物流计费基准
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  单采购成本
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  物流运费
+                                </th>
+                                <th scope="col" className="px-6 py-3 text-right text-xs font-bold text-gray-700 uppercase tracking-wider bg-blue-50/50">
+                                  单笔总成本
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                              {result.provinceDetails.map((detail, idx) => (
+                                <tr key={detail.province} className={idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/50'}>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {detail.province}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                        {detail.calcRuleStr}
+                                    </span>
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
+                                    ￥{result.purchaseCost.toFixed(2)}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-orange-600 font-medium">
+                                    + ￥{detail.freight.toFixed(2)}
+                                  </td>
+                                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-bold text-blue-700 bg-blue-50/30">
+                                    ￥{detail.totalCost.toFixed(2)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                    </div>
+                  ) : (
+                    <div className="p-16 text-center text-gray-500 flex flex-col items-center justify-center">
+                       <Package className="h-16 w-16 text-gray-300 mb-4" />
+                       <p className="text-lg">请在上方选择桌子或椅子进行计算。</p>
+                    </div>
+                  )}
+                </div>
+                
+                <div className="mt-8 text-xs text-gray-400 bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+                    <p className="font-bold mb-1 text-gray-500">系统计费逻辑说明：</p>
+                    <ul className="list-disc pl-5 space-y-1">
+                        <li>本系统严格依据最新群丰内部表格数据开发。已录入包含玻璃桌、铁板塑木桌、折叠椅、堆叠椅的全量SKU。</li>
+                        <li>极兔快递判定标准：包裹总重 &lt; 20kg 且 总体积 &lt; 0.16m³。体积按 1m³ = 125kg 计抛重，自动对比取大值。包含北京/上海的首续重附加费逻辑。</li>
+                        <li>百世快运判定标准：包裹总重 ≥ 20kg 或 总体积 ≥ 0.16m³。系统自动计算体积费与重量费，取大值，并与起步价对比兜底。</li>
+                    </ul>
+                </div>
+
+              </div>
+            </div>
+          );
+        }
+
+        // --- 4. 渲染应用 ---
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
